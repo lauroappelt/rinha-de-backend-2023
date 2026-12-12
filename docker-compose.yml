@@ -1,112 +1,126 @@
-version: '3.9'
 
 services:
+  api-01:
+    working_dir: /app
+    container_name: rinha-backend-api-01
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      HTTP_PORT: 9501
+      APP_NAME: skeleton
+      APP_ENV: dev
+      DB_DRIVER: pgsql
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_DATABASE: rinha-backend-db
+      DB_USERNAME: rinha
+      DB_PASSWORD: postgres
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+    depends_on:
+      - db
+      - redis
+    # Substitua pelo comando real de inicialização da API.
+    command: ["php", "bin/hyperf.php", "start"]
+    networks:
+      - rinha
+    deploy:
+      resources:
+        limits:
+          cpus: '0.4'
+          memory: 0.3G
 
-    #api1
-    api-01:
-        container_name: rinha-backend-api-01
-        build:
-            context: .
-            dockerfile: Dockerfile
-        environment:
-            HTTP_PORT: 9501
-            APP_NAME: skeleton
-            APP_ENV: dev
-            DB_DRIVER: pgsql
-            DB_HOST: localhost
-            DB_PORT: 5432
-            DB_DATABASE: rinha-backend-db
-            DB_USERNAME: rinha
-            DB_PASSWORD: postgres
-            REDIS_HOST: localhost
-            REDIS_PORT: 6379
-        volumes:
-            - ./:/app
-        depends_on:
-            - db
-            - redis
-        command: bash -c "sleep infinity"
-        network_mode: host
-        deploy:
-            resources:
-                limits:
-                    cpus: '0.4'
-                    memory: '0.3GB'
+  api-02:
+    working_dir: /app
+    container_name: rinha-backend-api-02
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      HTTP_PORT: 9502
+      APP_NAME: skeleton
+      APP_ENV: dev
+      DB_DRIVER: pgsql
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_DATABASE: rinha-backend-db
+      DB_USERNAME: rinha
+      DB_PASSWORD: postgres
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+    depends_on:
+      - db
+      - redis
+    # Substitua pelo comando real de inicialização da API.
+    command: ["php", "bin/hyperf.php", "start"]
+    networks:
+      - rinha
+    deploy:
+      resources:
+        limits:
+          cpus: '0.4'
+          memory: 0.3G
 
-    #api1
-    api-02:
-        container_name: rinha-backend-api-02
-        build:
-            context: .
-            dockerfile: Dockerfile
-        environment:
-            HTTP_PORT: 9502
-            APP_NAME: skeleton
-            APP_ENV: dev
-            DB_DRIVER: pgsql
-            DB_HOST: localhost
-            DB_PORT: 5432
-            DB_DATABASE: rinha-backend-db
-            DB_USERNAME: rinha
-            DB_PASSWORD: postgres
-            REDIS_HOST: localhost
-            REDIS_PORT: 6379
-        volumes:
-            - ./:/app
-        depends_on:
-            - db
-            - redis
-        command: bash -c "sleep infinity"
-        network_mode: host
-        deploy:
-            resources:
-                limits:
-                    cpus: '0.4'
-                    memory: '0.3GB'
+  db:
+    container_name: rinha-backend-db
+    image: postgres:15.4
+    environment:
+      POSTGRES_DB: rinha-backend-db
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_USER: rinha
+    volumes:
+      - ./docker/postgres/postgres.conf:/etc/postgresql.conf
+      - ./docker/postgres/db.sql:/docker-entrypoint-initdb.d/db.sql
+    command: >
+      postgres
+      -c config_file=/etc/postgresql.conf
+      -c max_connections=450
+      -c listen_addresses=*
+    networks:
+      - rinha
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 1.1G
 
-    # postgres
-    db:
-        container_name: rinha-backend-db
-        image: postgres:15.4
-        environment:
-            POSTGRES_DB: rinha-backend-db
-            POSTGRES_PASSWORD: postgres
-            POSTGRES_USER: rinha
-        volumes:
-            - ./docker/postgres/postgres.conf:/etc/postgresql.conf
-            - ./docker/postgres/db.sql:/docker-entrypoint-initdb.d/db.sql
-        command: 'postgres -c config_file="/etc/postgresql.conf" -c "max_connections=450"'
-        network_mode: host
-        deploy:
-            resources:
-                limits:
-                    cpus: '0.5'
-                    memory: '1.1GB'
+  nginx:
+    container_name: rinha-backend-nginx
+    image: nginx:alpine
+    volumes:
+      - ./docker/nginx/nginx.conf:/etc/nginx/nginx.conf
+    ports:
+      - "9999:9999"
+    depends_on:
+      - api-01
+      - api-02
+    networks:
+      - rinha
+    deploy:
+      resources:
+        limits:
+          cpus: '0.1'
+          memory: 0.2G
 
-  # nginx
-    nginx:
-        container_name: rinha-backend-nginx
-        image: nginx:alpine
-        volumes:
-            - ./docker/nginx/nginx.conf:/etc/nginx/nginx.conf
-        network_mode: host
-        depends_on:
-            - api-01
-            - api-02
-        deploy:
-            resources:
-                limits:
-                    cpus: '0.1'
-                    memory: '0.2GB'
+  redis:
+    container_name: rinha-backend-redis
+    image: redis:latest
+    command: >
+      redis-server
+      --bind 0.0.0.0
+      --protected-mode no
+      --save ""
+      --appendonly no
+      --maxclients 20000
+    networks:
+      - rinha
+    deploy:
+      resources:
+        limits:
+          cpus: '0.1'
+          memory: 0.2G
 
-    # redis
-    redis:
-        container_name: rinha-backend-redis
-        image: redis:latest
-        command: redis-server --save "" --appendonly no --maxclients 20000
-        network_mode: host
-        deploy:
-            resources:
-                limits:
-                    cpus: '0.1'
-                    memory: '0.2GB'
+networks:
+  rinha:
+    driver: bridge

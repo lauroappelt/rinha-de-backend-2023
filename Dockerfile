@@ -47,3 +47,5 @@ RUN set -ex \
 WORKDIR /app
 
 COPY . /app
+
+RUN cd /app && composer install --no-dev --optimize-autoloader
