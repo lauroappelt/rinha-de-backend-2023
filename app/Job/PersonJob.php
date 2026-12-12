@@ -18,9 +18,10 @@ class PersonJob extends Job
 
     public function handle()
     {   
-        $searchable =  $this->params['apelido'] . ' ' .  $this->params['nome'];
-        if (is_array($this->params['stack'])) {
-            $searchable .= implode(' ',  $this->params['stack']);
+        $stack = $this->params['stack'] ?? null;
+        $searchable = $this->params['apelido'] . ' ' . $this->params['nome'];
+        if (is_array($stack)) {
+            $searchable .= ' ' . implode(' ', $stack);
         }
 
         Db::statement("INSERT INTO person(id, apelido, nome, nascimento, stack, searchable) values (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING;", [
@@ -28,7 +29,7 @@ class PersonJob extends Job
             $this->params['apelido'],
             $this->params['nome'],
             $this->params['nascimento'],
-            json_encode($this->params['stack']),
+            $stack === null ? null : json_encode($stack),
             $searchable
         ]);
     }

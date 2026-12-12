@@ -13,8 +13,8 @@ return [
     'handler' => [
         'http' => [
             Hyperf\HttpServer\Exception\Handler\HttpExceptionHandler::class,
+            // AppExceptionHandler captura tudo (isValid = true): precisa ser o último
             App\Exception\Handler\AppExceptionHandler::class,
-            \Hyperf\Validation\ValidationExceptionHandler::class,
         ],
     ],
 ];
