@@ -7,7 +7,6 @@ namespace App\Controller;
 use App\Exception\NotFoundException;
 use App\Exception\UniqueException;
 use Hyperf\HttpServer\Contract\ResponseInterface;
-use App\Request\PersonRequest;
 use App\Service\PersonService;
 use Hyperf\HttpServer\Contract\RequestInterface;
 
@@ -20,28 +19,63 @@ class PersonController extends AbstractController
         $this->personService = $personService;
     }
 
-    public function createPerson(PersonRequest $request, ResponseInterface $response)
+    public function createPerson(RequestInterface $request, ResponseInterface $response)
     {
-        try {
+        $data = $request->all();
 
-            $data = $request->all();
-            if (!is_string($data['apelido']) || !is_string($data['nome'])) {
-                return $response->withStatus(400);
-            }
+        $apelido = $data['apelido'] ?? null;
+        $nome = $data['nome'] ?? null;
+        $nascimento = $data['nascimento'] ?? null;
+        $stack = $data['stack'] ?? null;
 
-            if (is_array($data['stack'])) {
-                foreach ($data['stack'] as $stack) {
-                    if (!is_string($stack)){
-                        return $response->withStatus(400);
-                    }
+        // campos obrigatórios ausentes/nulos => 422
+        if ($apelido === null || $nome === null || $nascimento === null) {
+            return $response->withStatus(422);
+        }
+
+        // tipos errados => 400
+        if (! is_string($apelido) || ! is_string($nome) || ! is_string($nascimento)
+            || ($stack !== null && ! is_array($stack))) {
+            return $response->withStatus(400);
+        }
+
+        if ($stack !== null) {
+            foreach ($stack as $item) {
+                if (! is_string($item)) {
+                    return $response->withStatus(400);
+                }
+                if ($item === '' || mb_strlen($item) > 32) {
+                    return $response->withStatus(422);
                 }
             }
+        }
 
-            $person = $this->personService->createPerson($data);
-            return $response->withHeader('Location', '/pessoas/' . $person['id'])->withStatus(201)->json($person);
+        if ($apelido === '' || $nome === '' || mb_strlen($apelido) > 32 || mb_strlen($nome) > 100
+            || ! self::isValidDate($nascimento)) {
+            return $response->withStatus(422);
+        }
+
+        try {
+            $person = $this->personService->createPerson([
+                'apelido' => $apelido,
+                'nome' => $nome,
+                'nascimento' => $nascimento,
+                'stack' => $stack,
+            ]);
         } catch (UniqueException $exception) {
             return $response->withStatus(422);
         }
+
+        return $response->withHeader('Location', '/pessoas/' . $person['id'])->withStatus(201)->json($person);
+    }
+
+    private static function isValidDate(string $date): bool
+    {
+        if (strlen($date) !== 10 || $date[4] !== '-' || $date[7] !== '-') {
+            return false;
+        }
+        [$y, $m, $d] = explode('-', $date);
+        return ctype_digit($y) && ctype_digit($m) && ctype_digit($d) && checkdate((int) $m, (int) $d, (int) $y);
     }
 
     public function getPerson(RequestInterface $request, ResponseInterface $response)

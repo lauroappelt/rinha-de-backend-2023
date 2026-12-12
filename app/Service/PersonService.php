@@ -21,20 +21,31 @@ class PersonService
         $this->personQueue = $personQueue;
     }
 
+    /**
+     * Reserva o apelido e grava o cache da pessoa numa única ida ao Redis.
+     * SET NX garante unicidade atômica entre as duas instâncias da API.
+     * KEYS[1] = apelido, KEYS[2] = person.{id}, ARGV[1] = json.
+     */
+    private const CREATE_SCRIPT = <<<'LUA'
+if redis.call('SET', KEYS[1], '1', 'NX') then
+    redis.call('SET', KEYS[2], ARGV[1])
+    return 1
+end
+return 0
+LUA;
+
     public function createPerson(array $data)
     {
-        $nickCached = $this->redisClient->get($data['apelido']);
-        if ($nickCached) {
+        $data = ['id' => Uuid::uuid4()->toString()] + $data;
+
+        $created = $this->redisClient->eval(
+            self::CREATE_SCRIPT,
+            [$data['apelido'], 'person.' . $data['id'], json_encode($data)],
+            2
+        );
+        if (! $created) {
             throw new UniqueException("Unique nick violation");
         }
-
-        $this->redisClient->set($data['apelido'], '1');
-
-        $data['id'] = Uuid::uuid4();
-        $personKey = 'person.' . $data['id'];
-
-        //cache
-        $this->redisClient->set($personKey, json_encode($data));
 
         //queue
         $this->personQueue->push($data);
